@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro Timer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; transition: background-color .5s ease; background: #f3e8ff; }
+body[data-mode="short"] { background: #d1fae5; }
+body[data-mode="long"] { background: #dbeafe; }
+.card { background: #fff; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.12); padding: 36px 32px 32px; width: 100%; max-width: 420px; text-align: center; }
+h1 { font-size: 26px; margin-bottom: 6px; }
+.subtitle { color: #6b7280; font-size: 14px; margin-bottom: 22px; }
+.modes { display: flex; gap: 8px; margin-bottom: 26px; }
+.mode-btn { flex: 1; border: none; background: #f3f4f6; color: #4b5563; padding: 10px 6px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
+.mode-btn.active { background: #7c3aed; color: #fff; }
+body[data-mode="short"] .mode-btn.active { background: #059669; }
+body[data-mode="long"] .mode-btn.active { background: #2563eb; }
+#time { font-size: 76px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -2px; line-height: 1; margin: 10px 0 6px; }
+#taskLabel { color: #6b7280; font-size: 15px; min-height: 22px; margin-bottom: 18px; }
+.progress-wrap { height: 8px; background: #f3f4f6; border-radius: 999px; overflow: hidden; margin-bottom: 24px; }
+#progress { height: 100%; width: 0%; background: #7c3aed; border-radius: 999px; transition: width 1s linear, background-color .5s ease; }
+body[data-mode="short"] #progress { background: #059669; }
+body[data-mode="long"] #progress { background: #2563eb; }
+.controls { display: flex; gap: 10px; justify-content: center; margin-bottom: 22px; }
+.controls button { border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; padding: 13px 22px; transition: transform .1s, background .2s; }
+.controls button:active { transform: scale(.97); }
+#startBtn { background: #7c3aed; color: #fff; }
+body[data-mode="short"] #startBtn { background: #059669; }
+body[data-mode="long"] #startBtn { background: #2563eb; }
+#resetBtn { background: #f3f4f6; color: #374151; }
+#taskInput { width: 100%; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 12px; font-size: 15px; outline: none; margin-bottom: 18px; }
+#taskInput:focus { border-color: #7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,.15); }
+.stats { display: flex; justify-content: center; gap: 28px; font-size: 14px; color: #6b7280; }
+.stats b { color: #111827; }
+@media (max-width: 400px) { #time { font-size: 64px; } .card { padding: 28px 20px; } }
+</style>
+</head>
+<body data-mode="focus">
+<div class="card">
+<h1>Pomodoro Timer</h1>
+<p class="subtitle">Focus for 25 minutes, then take a break.</p>
+<div class="modes">
+<button class="mode-btn active" data-mode="focus">Focus</button>
+<button class="mode-btn" data-mode="short">Short Break</button>
+<button class="mode-btn" data-mode="long">Long Break</button>
+</div>
+<div id="time">25:00</div>
+<div id="taskLabel"></div>
+<div class="progress-wrap"><div id="progress"></div></div>
+<div class="controls">
+<button id="startBtn">Start</button>
+<button id="resetBtn">Reset</button>
+</div>
+<input id="taskInput" type="text" placeholder="What are you working on?" maxlength="80">
+<div class="stats">
+<span>Completed focus sessions: <b id="sessions">0</b></span>
+<span>Completed cycles: <b id="cycles">0</b></span>
+</div>
+</div>
+<script>
+const DURATIONS = { focus: 25 * 60, short: 5 * 60, long: 15 * 60 };
+const LABELS = { focus: 'Focus time', short: 'Short break', long: 'Long break' };
+let mode = 'focus';
+let timeLeft = DURATIONS.focus;
+let timerId = null;
+let running = false;
+let sessions = 0;
+let cycles = 0;
+const timeEl = document.getElementById('time');
+const progressEl = document.getElementById('progress');
+const startBtn = document.getElementById('startBtn');
+const taskLabel = document.getElementById('taskLabel');
+const taskInput = document.getElementById('taskInput');
+const sessionsEl = document.getElementById('sessions');
+const cyclesEl = document.getElementById('cycles');
+function fmt(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function render() {
+  timeEl.textContent = fmt(timeLeft);
+  document.title = fmt(timeLeft) + ' - Pomodoro Timer';
+  const total = DURATIONS[mode];
+  progressEl.style.width = ((total - timeLeft) / total * 100) + '%';
+  startBtn.textContent = running ? 'Pause' : 'Start';
+  taskLabel.textContent = mode === 'focus' ? (taskInput.value.trim() ? 'Working on: ' + taskInput.value.trim() : 'Focus time') : LABELS[mode];
+}
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.35, 0.7].forEach(delay => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + 0.3);
+    });
+  } catch (e) { /* audio not available */ }
+}
+function switchMode(newMode) {
+  mode = newMode;
+  document.body.dataset.mode = newMode;
+  clearInterval(timerId); timerId = null; running = false;
+  timeLeft = DURATIONS[newMode];
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === newMode));
+  render();
+}
+function tick() {
+  timeLeft--;
+  if (timeLeft <= 0) {
+    clearInterval(timerId); timerId = null; running = false;
+    beep();
+    if (mode === 'focus') {
+      sessions++;
+      sessionsEl.textContent = sessions;
+      if (sessions % 4 === 0) { cycles++; cyclesEl.textContent = cycles; switchMode('long'); }
+      else { switchMode('short'); }
+    } else { switchMode('focus'); }
+  }
+  render();
+}
+startBtn.addEventListener('click', () => {
+  if (running) { clearInterval(timerId); timerId = null; running = false; }
+  else { timerId = setInterval(tick, 1000); running = true; }
+  render();
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  clearInterval(timerId); timerId = null; running = false;
+  timeLeft = DURATIONS[mode]; render();
+});
+document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+taskInput.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
